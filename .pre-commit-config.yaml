@@ -1,0 +1,62 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: debug-logger
+      - id: detect-private-key
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.4.0
+    hooks:
+      - id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.10.0
+    hooks:
+      - id: mypy
+        additional_dependencies: [types-requests, types-pyyaml]
+        args: [--strict]
+
+  - repo: https://github.com/pre-commit/mirrors-prettier
+    rev: v3.3.0
+    hooks:
+      - id: prettier
+        types_or: [javascript, jsx, typescript, tsx, json, yaml, markdown, css, html]
+        additional_dependencies:
+          - prettier-plugin-tailwindcss@0.6.0
+
+  - repo: local
+    hooks:
+      - id: backend-tests
+        name: Backend Tests (quick)
+        entry: bash -c 'cd backend && uv run pytest -x -q --tb=short'
+        language: system
+        pass_filenames: false
+        stages: [push]
+        always_run: true
+
+      - id: frontend-tests
+        name: Frontend Tests (quick)
+        entry: bash -c 'cd frontend && pnpm test --run'
+        language: system
+        pass_filenames: false
+        stages: [push]
+        always_run: true
+
+      - id: check-migrations
+        name: Check Alembic Migrations
+        entry: bash -c 'cd backend && uv run alembic check'
+        language: system
+        pass_filenames: false
+        stages: [push]
+        always_run: true

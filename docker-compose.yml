@@ -1,0 +1,259 @@
+version: '3.9'
+
+services:
+  # ──────────────────────────────────────────────
+  # Base de datos
+  # ──────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: devsnippet-postgres
+    environment:
+      POSTGRES_DB: devsnippet
+      POSTGRES_USER: devsnippet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devsnippet -d devsnippet"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - devsnippet-internal
+
+  # ──────────────────────────────────────────────
+  # Cache / Colas / PubSub / Rate limiting
+  # ──────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: devsnippet-redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - devsnippet-internal
+
+  # ──────────────────────────────────────────────
+  # Object storage (S3 compatible) - archivos, exports
+  # ──────────────────────────────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: devsnippet-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - devsnippet-internal
+
+  # ──────────────────────────────────────────────
+  # Backend API (FastAPI)
+  # ──────────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development
+    container_name: devsnippet-api
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://devsnippet:${POSTGRES_PASSWORD:-changeme}@postgres:5432/devsnippet
+      - REDIS_URL=redis://redis:6379/0
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-changeme}
+      - MINIO_BUCKET=devsnippet
+      - JWT_SECRET=${JWT_SECRET:-dev-secret-change-in-prod}
+      - JWT_ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=30
+      - REFRESH_TOKEN_EXPIRE_DAYS=7
+      - CORS_ORIGINS=http://localhost:3000,http://frontend:3000
+      - EMBEDDING_PROVIDER=local
+      - OLLAMA_URL=http://ollama:11434
+      - LOG_LEVEL=debug
+      - ENVIRONMENT=development
+    volumes:
+      - ./backend:/app
+      - ./backend/tests:/app/tests:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - devsnippet-internal
+      - devsnippet-external
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app"
+
+  # ──────────────────────────────────────────────
+  # Workers (Arq - background jobs)
+  # ──────────────────────────────────────────────
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development
+    container_name: devsnippet-worker
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://devsnippet:${POSTGRES_PASSWORD:-changeme}@postgres:5432/devsnippet
+      - REDIS_URL=redis://redis:6379/0
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-changeme}
+      - MINIO_BUCKET=devsnippet
+      - EMBEDDING_PROVIDER=local
+      - OLLAMA_URL=http://ollama:11434
+      - LOG_LEVEL=info
+      - ENVIRONMENT=development
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - devsnippet-internal
+    command: python -m arq app.worker.settings WorkerSettings
+
+  # ──────────────────────────────────────────────
+  # Scheduler (tareas periódicas: limpieza, stats, sync)
+  # ──────────────────────────────────────────────
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: development
+    container_name: devsnippet-scheduler
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://devsnippet:${POSTGRES_PASSWORD:-changeme}@postgres:5432/devsnippet
+      - REDIS_URL=redis://redis:6379/0
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_ROOT_PASSWORD:-changeme}
+      - MINIO_BUCKET=devsnippet
+      - LOG_LEVEL=info
+      - ENVIRONMENT=development
+    volumes:
+      - ./backend:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - devsnippet-internal
+    command: python -m app.scheduler
+
+  # ──────────────────────────────────────────────
+  # Frontend (Next.js)
+  # ──────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: development
+    container_name: devsnippet-frontend
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000
+      - NEXT_PUBLIC_APP_URL=http://localhost:3000
+      - NODE_ENV=development
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+    networks:
+      - devsnippet-internal
+      - devsnippet-external
+    command: npm run dev
+
+  # ──────────────────────────────────────────────
+  # Embeddings local (Ollama) - opcional, para búsqueda semántica sin API keys
+  # ──────────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: devsnippet-ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    networks:
+      - devsnippet-internal
+    profiles:
+      - ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # ──────────────────────────────────────────────
+  # Reverse proxy + TLS (Caddy) - solo producción
+  # ──────────────────────────────────────────────
+  caddy:
+    image: caddy:2-alpine
+    container_name: devsnippet-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+      - frontend
+    networks:
+      - devsnippet-external
+    profiles:
+      - production
+
+networks:
+  devsnippet-internal:
+    driver: bridge
+    internal: false
+  devsnippet-external:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  ollama_data:
+  caddy_data:
+  caddy_config:

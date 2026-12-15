@@ -1,0 +1,102 @@
+# Caddy configuration for DevSnippet
+# Production reverse proxy with automatic HTTPS
+
+{
+    # Global options
+    admin off
+    email admin@devsnippet.local
+}
+
+# Development (HTTP only)
+:80 {
+    # API
+    handle_path /api/* {
+        reverse_proxy api:8000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # WebSocket
+    handle_path /api/v1/collaboration/ws/* {
+        reverse_proxy api:8000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Frontend
+    handle {
+        reverse_proxy frontend:3000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Health check
+    handle_path /health* {
+        reverse_proxy api:8000
+    }
+}
+
+# Production (HTTPS with automatic certificates)
+# Uncomment and configure for production:
+#
+# devsnippet.example.com {
+#     # API
+#     handle_path /api/* {
+#         reverse_proxy api:8000 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote_host}
+#             header_up X-Forwarded-For {remote_host}
+#             header_up X-Forwarded-Proto {scheme}
+#         }
+#     }
+#
+#     # WebSocket
+#     handle_path /api/v1/collaboration/ws/* {
+#         reverse_proxy api:8000 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote_host}
+#             header_up X-Forwarded-For {remote_host}
+#             header_up X-Forwarded-Proto {scheme}
+#         }
+#     }
+#
+#     # Frontend
+#     handle {
+#         reverse_proxy frontend:3000 {
+#             header_up Host {host}
+#             header_up X-Real-IP {remote_host}
+#             header_up X-Forwarded-For {remote_host}
+#             header_up X-Forwarded-Proto {scheme}
+#         }
+#     }
+#
+#     # Security headers
+#     header {
+#         Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+#         X-Content-Type-Options "nosniff"
+#         X-Frame-Options "DENY"
+#         Referrer-Policy "strict-origin-when-cross-origin"
+#         Permissions-Policy "camera=(), microphone=(), geolocation=()"
+#     }
+#
+#     # Compression
+#     encode zstd gzip
+#
+#     # Rate limiting
+#     @rate_limit {
+#         path /api/*
+#     }
+#     rate_limit @rate_limit {
+#         zone api 100r/m
+#         key {remote_host}
+#     }
+# }

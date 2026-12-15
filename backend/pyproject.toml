@@ -1,0 +1,244 @@
+[project]
+name = "devsnippet"
+version = "0.1.0"
+description = "DevSnippet - Collaborative code snippet manager with semantic search"
+readme = "README.md"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+authors = [{name = "DevSnippet Team"}]
+keywords = ["fastapi", "snippets", "code", "collaborative", "semantic-search"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Framework :: FastAPI",
+]
+dependencies = [
+    # Web framework
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+    "starlette>=0.37.0",
+
+    # Database
+    "sqlalchemy>=2.0.30",
+    "asyncpg>=0.29.0",
+    "alembic>=1.13.0",
+    "sqlalchemy-utils>=0.41.0",
+
+    # Validation & Serialization
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "pydantic-extra-types>=2.7.0",
+    "msgspec>=0.18.0",
+
+    # Auth & Security
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "authlib>=1.3.0",
+    "python-multipart>=0.0.9",
+    "bcrypt>=4.1.0",
+
+    # Cache & Queue
+    "redis>=5.0.0",
+    "arq>=0.25.0",
+
+    # Object Storage
+    "minio>=7.2.0",
+
+    # HTTP Client
+    "httpx>=0.27.0",
+
+    # Embeddings & AI
+    "sentence-transformers>=3.0.0",
+    "torch>=2.3.0",
+    "numpy>=1.26.0",
+
+    # Utilities
+    "python-slugify>=8.0.0",
+    "pyyaml>=6.0.0",
+    "structlog>=24.1.0",
+    "orjson>=3.10.0",
+    "tenacity>=8.2.0",
+    "croniter>=2.0.0",
+
+    # Email
+    "fastapi-mail>=1.4.0",
+
+    # Rate limiting
+    "slowapi>=0.1.9",
+
+    # OpenAPI / Docs
+    "scalar-fastapi>=0.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    # Testing
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=5.0.0",
+    "pytest-mock>=3.14.0",
+    "pytest-xdist>=3.5.0",
+    "httpx>=0.27.0",
+    "faker>=25.0.0",
+    "factory-boy>=3.3.0",
+    "testcontainers>=4.7.0",
+
+    # Code Quality
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+    "pyright>=1.1.300",
+    "pre-commit>=3.7.0",
+
+    # Type stubs
+    "types-python-jose>=3.3.0",
+    "types-passlib>=1.7.0",
+    "types-pyyaml>=6.0.0",
+    "types-requests>=2.31.0",
+
+    # Debugging
+    "ipython>=8.25.0",
+    "ipdb>=0.13.13",
+]
+
+docs = [
+    "mkdocs>=1.5.0",
+    "mkdocs-material>=9.5.0",
+    "mkdocstrings[python]>=0.26.0",
+]
+
+[tool.uv]
+dev-dependencies = [
+    "pytest>=8.2.0",
+    "pytest-asyncio>=0.23.0",
+    "pytest-cov>=5.0.0",
+    "pytest-mock>=3.14.0",
+    "pytest-xdist>=3.5.0",
+    "httpx>=0.27.0",
+    "faker>=25.0.0",
+    "factory-boy>=3.3.0",
+    "testcontainers>=4.7.0",
+    "ruff>=0.4.0",
+    "mypy>=1.10.0",
+    "pre-commit>=3.7.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "N",   # pep8-naming
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "T20", # flake8-print
+    "SIM", # flake8-simplify
+    "ARG", # flake8-unused-arguments
+    "PTH", # flake8-use-pathlib
+    "ERA", # eradicate
+    "PL",  # pylint
+]
+ignore = [
+    "S101", # assert in tests
+    "TRY003", # avoid specifying exception type
+]
+per-file-ignores = {
+    "tests/*": ["S101", "TRY003"],
+    "alembic/*": ["S101"],
+}
+fixable = ["F", "I", "UP", "B", "C4", "T20", "SIM", "ARG", "PTH", "ERA", "PL"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "lf"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+show_error_codes = true
+pretty = true
+enable_error_code = ["ignore-without-code"]
+exclude = [
+    "alembic",
+    ".venv",
+    "build",
+    "dist",
+]
+
+[[tool.mypy.overrides]]
+module = [
+    "sqlalchemy.*",
+    "pydantic.*",
+    "fastapi.*",
+    "starlette.*",
+    "redis.*",
+    "arq.*",
+    "minio.*",
+    "passlib.*",
+    "jose.*",
+    "authlib.*",
+    "slowapi.*",
+    "sentence_transformers.*",
+    "torch.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "--strict-markers",
+    "--strict-config",
+    "--tb=short",
+    "-ra",
+    "--cov=app",
+    "--cov-report=term-missing",
+    "--cov-report=xml",
+    "--cov-fail-under=80",
+]
+markers = [
+    "unit: Unit tests",
+    "integration: Integration tests",
+    "e2e: End-to-end tests",
+    "slow: Slow tests",
+    "redis: Tests requiring Redis",
+    "db: Tests requiring database",
+]
+
+[tool.coverage.run]
+source = ["app"]
+omit = [
+    "*/tests/*",
+    "*/alembic/*",
+    "*/migrations/*",
+    "*/conftest.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
